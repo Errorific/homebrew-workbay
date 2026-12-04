@@ -5,6 +5,8 @@ class Bay < Formula
   sha256 "abe870bc17b6c74376942fc73c2110eb7904f00eb1f9dcd14966d8902c39733f"
   license "MIT"
 
+  depends_on "git"
+
   on_macos do
     depends_on arch: :arm64
   end
