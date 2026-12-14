@@ -10,6 +10,10 @@ on:
     paths:
       - .github/workflows/bump.yml
       - scripts/bump-formula.sh
+  pull_request:
+    paths:
+      - .github/workflows/bump.yml
+      - scripts/bump-formula.sh
   schedule:
     # Every day at 0:40 UTC
     - cron: 40 0 * * *
@@ -33,7 +37,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      # A pull request runs the rewrite against the live release so the script is
+      # exercised before it is merged. DRY_RUN stops it before it commits, pushes
+      # or opens anything.
       - name: Rewrite the formula and open a pull request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: sh scripts/bump-formula.sh
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
+        run: ./scripts/bump-formula.sh
