@@ -144,17 +144,20 @@ then
   exit 0
 fi
 
-if git ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1
-then
-  printf 'branch %s already exists without an open pull request\n' "${branch}" >&2
-  printf 'delete it with "git push origin --delete %s" to let this run again\n' "${branch}" >&2
-  exit 1
-fi
-
 git switch --create "${branch}"
 git add -- "${formula}"
 git commit --message "Bump bay to ${version}"
-git push origin "${branch}"
+# Every run rebuilds this branch from the formula, so an attempt at the same
+# version that stopped before opening its pull request is replaced rather than
+# blocking the next one. The lease is the tip fetched here, so a push that landed
+# in between is not overwritten.
+if git ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1
+then
+  git fetch --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+  git push --force-with-lease origin "${branch}"
+else
+  git push origin "${branch}"
+fi
 
 body="${work}/body.md"
 cat >"${body}" <<BODY
