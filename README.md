@@ -56,9 +56,11 @@ $ version=0.2.0
 $ curl -fsSL "https://github.com/Errorific/Workbay/releases/download/v${version}/SHA256SUMS"
 ```
 
-The tap's `brew bump` workflow runs daily and opens a pull request with this
-change once a new Workbay release exists, so the manual route is only needed if
-the automation fails.
+The tap's [Bump formula](.github/workflows/bump.yml) workflow runs daily and
+opens a pull request with this change once a new Workbay release exists, so the
+manual route is only needed if the automation fails. It rewrites all three pairs
+from the published archives, because `brew bump` only knows how to rewrite the
+top-level one.
 
 ## Documentation
 
