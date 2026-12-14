@@ -1,0 +1,39 @@
+name: Bump formula
+
+# The formula holds three url and sha256 pairs, one per platform archive, so
+# `brew bump` cannot update it. scripts/bump-formula.sh rewrites every pair from
+# the archives the release published.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/bump.yml
+      - scripts/bump-formula.sh
+  schedule:
+    # Every day at 0:40 UTC
+    - cron: 40 0 * * *
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash -xeuo pipefail {0}
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Configure the commit identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Rewrite the formula and open a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: sh scripts/bump-formula.sh

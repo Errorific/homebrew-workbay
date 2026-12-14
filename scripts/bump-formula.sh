@@ -1,0 +1,161 @@
+#!/bin/sh
+# Rewrites Formula/bay.rb to the latest published Workbay release and opens a
+# pull request with the change.
+#
+# Workbay publishes a separate archive for each platform, so the formula carries
+# three url and sha256 pairs, two of them inside on_linux blocks. `brew bump`
+# rewrites only the top-level pair and then reads the version back from the
+# on_linux pair it left alone, so it refuses to run against this formula. Every
+# pair is rewritten here instead, from the archives the release published.
+#
+# Set DRY_RUN=1 to rewrite the formula in the working tree without committing.
+set -eu
+
+repo="Errorific/Workbay"
+formula="Formula/bay.rb"
+
+# Whether $1 is a higher version than $2, comparing dot-separated numbers.
+version_gt() {
+	awk -v candidate="$1" -v current="$2" 'BEGIN {
+		split(candidate, a, ".")
+		split(current, b, ".")
+		for (i = 1; i <= 3; i++) {
+			if (a[i] + 0 > b[i] + 0) exit 0
+			if (a[i] + 0 < b[i] + 0) exit 1
+		}
+		exit 1
+	}'
+}
+
+tag=$(curl -fsSL --output /dev/null --write-out '%{url_effective}' \
+	"https://github.com/$repo/releases/latest")
+tag=${tag##*/}
+case "$tag" in
+v*) ;;
+*)
+	printf 'could not read the latest release tag from %s\n' "$repo" >&2
+	exit 1
+	;;
+esac
+version=${tag#v}
+
+# The version is read from the first archive URL, which is the macOS one.
+current=$(sed -n 's|.*/download/v\([^/]*\)/.*|\1|p' "$formula" | head -n 1)
+if [ -z "$current" ]; then
+	printf 'no release URL found in %s\n' "$formula" >&2
+	exit 1
+fi
+
+if ! version_gt "$version" "$current"; then
+	printf '%s is at %s and the latest release is %s, so there is nothing to bump\n' \
+		"$formula" "$current" "$version"
+	exit 0
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+	sha256_of() { sha256sum "$1" | cut -d' ' -f1; }
+else
+	sha256_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+archive_sha256() {
+	target=$1
+	archive="bay-$version-$target.tar.gz"
+	curl -fsSL --output "$work/$archive" \
+		"https://github.com/$repo/releases/download/$tag/$archive"
+	sha256_of "$work/$archive"
+}
+
+macos=$(archive_sha256 aarch64-apple-darwin)
+linux_intel=$(archive_sha256 x86_64-unknown-linux-musl)
+linux_arm=$(archive_sha256 aarch64-unknown-linux-musl)
+
+# Each url is rewritten in place and the sha256 line under it takes the checksum
+# of the archive that url names. A formula that does not hold three of each is
+# not the shape this script knows how to edit, so it fails rather than half
+# bumping.
+awk -v version="$version" \
+	-v darwin="$macos" \
+	-v linux_intel="$linux_intel" \
+	-v linux_arm="$linux_arm" '
+BEGIN {
+	digest["aarch64-apple-darwin"] = darwin
+	digest["x86_64-unknown-linux-musl"] = linux_intel
+	digest["aarch64-unknown-linux-musl"] = linux_arm
+	urls = 0
+	sums = 0
+}
+/^[[:space:]]*url "/ {
+	target = ""
+	for (candidate in digest) {
+		if (match($0, "bay-[^/]*-" candidate "[.]tar[.]gz")) {
+			target = candidate
+		}
+	}
+	if (target != "") {
+		sub("releases/download/v[^/]+/", "releases/download/v" version "/")
+		sub("bay-[^/]*-" target "[.]tar[.]gz", "bay-" version "-" target ".tar.gz")
+		pending = target
+		urls++
+	}
+}
+/^[[:space:]]*sha256 "/ {
+	if (pending != "") {
+		sub(/"[0-9a-f]+"/, "\"" digest[pending] "\"")
+		pending = ""
+		sums++
+	}
+}
+{ print }
+END {
+	if (urls != 3 || sums != 3) {
+		printf "rewrote %d urls and %d checksums, but the formula is expected to hold 3 of each\n", urls, sums > "/dev/stderr"
+		exit 1
+	}
+}
+' "$formula" > "$work/formula.rb"
+
+mv "$work/formula.rb" "$formula"
+
+git --no-pager diff -- "$formula"
+
+if [ "${DRY_RUN:-}" = 1 ]; then
+	printf 'dry run: %s is rewritten in the working tree and nothing was committed\n' "$formula"
+	exit 0
+fi
+
+branch="bump-$version"
+
+if [ "$(gh pr list --state open --head "$branch" --json number --jq length)" != 0 ]; then
+	printf 'a pull request bumping %s is already open\n' "$version"
+	exit 0
+fi
+
+if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+	printf 'branch %s already exists without an open pull request\n' "$branch" >&2
+	printf 'delete it with `git push origin --delete %s` to let this run again\n' "$branch" >&2
+	exit 1
+fi
+
+git switch --create "$branch"
+git add "$formula"
+git commit --message "Bump bay to $version"
+git push origin "$branch"
+
+gh pr create --title "Bump bay to $version" --body "$(cat <<BODY
+Bumps bay from $current to $version.
+
+Every url and sha256 pair was rewritten from the archives the release published,
+so this covers the macOS pair and both Linux pairs. Each checksum is the sha256
+of the archive its url names, computed after downloading it from the release.
+
+- \`bay-$version-aarch64-apple-darwin.tar.gz\`
+- \`bay-$version-x86_64-unknown-linux-musl.tar.gz\`
+- \`bay-$version-aarch64-unknown-linux-musl.tar.gz\`
+
+Release notes: https://github.com/Errorific/Workbay/releases/tag/v$version
+BODY
+)"
