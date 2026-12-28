@@ -1,8 +1,8 @@
 class Bay < Formula
   desc "Gives each agent task its own workspace of project checkouts"
   homepage "https://github.com/Errorific/Workbay"
-  url "https://github.com/Errorific/Workbay/releases/download/v0.4.0/bay-0.4.0-aarch64-apple-darwin.tar.gz"
-  sha256 "0e400ed975f408bcdde70fc7e7ca80311be67f3a46dfa299608f90dae7d2a3ce"
+  url "https://github.com/Errorific/Workbay/releases/download/v0.5.0/bay-0.5.0-aarch64-apple-darwin.tar.gz"
+  sha256 "6c9c2f48885082825d2e7b052a0b0371624ff4cae33497f0782970dd536fee98"
   license "MIT"
 
   depends_on "git"
@@ -13,13 +13,13 @@ class Bay < Formula
 
   on_linux do
     on_intel do
-      url "https://github.com/Errorific/Workbay/releases/download/v0.4.0/bay-0.4.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "09ba5351f7119b6afd8031bfe2a8db152b350964324ad7e1303606c339346e23"
+      url "https://github.com/Errorific/Workbay/releases/download/v0.5.0/bay-0.5.0-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "8f387e73680f9849ee903de9ad34c86055b23c54df453ec2888695c092777ecb"
     end
 
     on_arm do
-      url "https://github.com/Errorific/Workbay/releases/download/v0.4.0/bay-0.4.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "24bd83b307a6674e261a47318a91144647f6d3b8fcfe33ff7b5e830179f88e87"
+      url "https://github.com/Errorific/Workbay/releases/download/v0.5.0/bay-0.5.0-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "fb62632798c0d93c4918db879d0489d14e2d36a7f7ce9567dbeafd99b8b768d0"
     end
   end
 
